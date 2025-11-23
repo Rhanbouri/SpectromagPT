@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpectromagPT Interactive Learning</title>
+    <style>
+        :root {
+            --primary: #0056b3;
+            --accent: #00a8e8;
+            --danger: #ff4444;
+            --warning: #ffbb33;
+            --bg: #f4f4f9;
+            --text: #333;
+            --glass: rgba(255, 255, 255, 0.9);
+            --glass-dark: rgba(20, 30, 50, 0.9);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* Header */
+        header {
+            padding: 20px;
+            background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 100%);
+            pointer-events: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        h1 { margin: 0; font-weight: 300; font-size: 2rem; color: var(--primary); letter-spacing: -0.5px; }
+        h2 { margin: 5px 0 0 0; font-size: 0.9rem; font-weight: 400; color: #666; }
+        .specs { font-size: 0.8rem; color: #888; margin-top: 5px; font-family: monospace; }
+
+        /* Procedures Menu (Right Side) */
+        #procedures-menu {
+            position: absolute;
+            right: 20px;
+            top: 100px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .proc-btn {
+            background: var(--glass);
+            border: 1px solid #ddd;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            color: #444;
+            text-align: right;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            transition: all 0.2s;
+            width: 220px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .proc-btn::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 0; height: 100%; width: 4px;
+            background: var(--primary);
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .proc-btn:hover { transform: translateX(-5px); color: var(--primary); border-color: var(--primary); }
+        .proc-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .proc-btn.active::before { opacity: 1; background: white; }
+
+        /* Bottom Controls */
+        .controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--glass);
+            padding: 10px 20px;
+            border-radius: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+            pointer-events: auto;
+            display: flex;
+            gap: 15px;
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid transparent;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #555;
+            padding: 8px 16px;
+            border-radius: 20px;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+        }
+        button:hover { background: rgba(0, 86, 179, 0.1); color: var(--primary); }
+        button.active { background: var(--primary); color: white; }
+        button#btn-safety.active { background: var(--danger); color: white; }
+
+        /* Dashboard (Left Side) */
+        #dashboard {
+            position: absolute;
+            left: 20px;
+            top: 100px;
+            width: 200px;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .dash-card {
+            background: var(--glass-dark);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(5px);
+            border-left: 3px solid var(--accent);
+        }
+
+        .dash-label { font-size: 0.75rem; text-transform: uppercase; opacity: 0.7; margin-bottom: 5px; }
+        .dash-value { font-size: 1.5rem; font-weight: 300; font-family: monospace; }
+        .dash-unit { font-size: 1rem; opacity: 0.8; }
+
+        /* Info/Status Overlay */
+        #status-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 20px 40px;
+            border-radius: 8px;
+            text-align: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            max-width: 400px;
+            z-index: 5;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+        }
+        #status-title { font-size: 1.2rem; color: var(--accent); margin-bottom: 10px; font-weight: 600; }
+        #status-text { font-size: 0.95rem; line-height: 1.5; color: #ddd; }
+
+        /* Schematic Overlay */
+        #schematic-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            z-index: 4;
+            display: none;
+            pointer-events: auto;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #schematic-overlay.active { display: flex; }
+
+        /* Legend for Safety Zones */
+        #safety-legend {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.6);
+            padding: 10px 20px;
+            border-radius: 20px;
+            display: flex;
+            gap: 20px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        .legend-item { display: flex; align-items: center; gap: 8px; color: white; font-size: 0.8rem; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+        /* Context Label */
+        #label-tag {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            transform: translate(-50%, -100%);
+            margin-top: -10px;
+            z-index: 10;
+        }
+        
+        #loading {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            background: white; z-index: 100; display: flex; justify-content: center; align-items: center;
+            font-size: 1.5rem; color: var(--primary); transition: opacity 0.5s;
+        }
+    </style>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+</head>
+<body>
+    <div id="loading">Building Simulation...</div>
+    <div id="canvas-container"></div>
+
+    <!-- Schematic Diagram Overlay -->
+    <div id="schematic-overlay">
+        <h2 style="color:var(--primary); margin-bottom:20px;">System Gas Handling & Control Schematic</h2>
+        <svg width="800" height="500" style="border: 1px solid #ccc; background: white; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
+            <!-- Definitions -->
+            <defs>
+                <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+                    <path d="M0,0 L0,6 L9,3 z" fill="#666" />
+                </marker>
+            </defs>
+
+            <!-- VTI Circuit (Green) -->
+            <rect x="500" y="100" width="120" height="300" rx="5" fill="#eef" stroke="#333" stroke-width="2"/>
+            <text x="560" y="130" text-anchor="middle" font-family="sans-serif" font-weight="bold" fill="#333">Cryostat</text>
+            <text x="560" y="350" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#666">Magnet & VTI</text>
+
+            <!-- GHS Unit (Left) -->
+            <rect x="100" y="250" width="150" height="100" rx="5" fill="#ffe" stroke="#333" stroke-width="2"/>
+            <text x="175" y="280" text-anchor="middle" font-family="sans-serif" font-weight="bold" fill="#333">Pumping Trolley</text>
+            <text x="175" y="300" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">Scroll Pump & Zeolite Trap</text>
+            <text x="175" y="320" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">Dump Tank</text>
+
+            <!-- Compressor (Bottom Right) -->
+            <rect x="500" y="420" width="120" height="60" rx="5" fill="#eee" stroke="#333" stroke-width="2"/>
+            <text x="560" y="455" text-anchor="middle" font-family="sans-serif" font-weight="bold" fill="#333">Compressor</text>
+
+            <!-- Lines -->
+            <!-- VTI Loop -->
+            <path d="M250 280 L500 280" stroke="#00a8e8" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="5,5"/>
+            <text x="375" y="270" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#00a8e8">He Gas In (Pre-cool)</text>
+            
+            <path d="M500 320 L250 320" stroke="#00a8e8" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="5,5"/>
+            <text x="375" y="340" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#00a8e8">He Gas Out (Pumped)</text>
+
+            <!-- PTR Lines -->
+            <path d="M560 420 L560 400" stroke="#333" stroke-width="4"/>
+            <text x="630" y="415" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#333">High Pressure Lines</text>
+
+            <!-- Electronics -->
+            <rect x="100" y="100" width="150" height="80" rx="5" fill="#fee" stroke="#333" stroke-width="2"/>
+            <text x="175" y="130" text-anchor="middle" font-family="sans-serif" font-weight="bold" fill="#333">Electronics Rack</text>
+            <text x="175" y="150" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">Mercury iPS (Magnet)</text>
+            <text x="175" y="165" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">Mercury iTC (Temp)</text>
+
+            <path d="M250 140 L500 140" stroke="#ff4444" stroke-width="2" stroke-dasharray="2,2"/>
+            <text x="375" y="130" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#ff4444">Magnet Leads & Sensors</text>
+
+        </svg>
+        <button onclick="document.getElementById('btn-schematic').click()" style="margin-top:20px; background:var(--primary); color:white; padding:10px 30px; border:none; border-radius:20px; cursor:pointer;">Close Diagram</button>
+    </div>
+
+    <div id="ui-layer">
+        <header>
+            <div>
+                <h1>SpectromagPT</h1>
+                <h2>7 Tesla Split-Pair Magnet System</h2>
+                <div class="specs">Weight: 154kg | Height: 1218mm | Field: 7T</div>
+            </div>
+        </header>
+
+        <!-- Dashboard -->
+        <div id="dashboard">
+            <div class="dash-card">
+                <div class="dash-label">Sample Temp</div>
+                <span id="val-temp" class="dash-value">300.0</span> <span class="dash-unit">K</span>
+            </div>
+            <div class="dash-card">
+                <div class="dash-label">Magnet Field</div>
+                <span id="val-field" class="dash-value">0.00</span> <span class="dash-unit">T</span>
+            </div>
+            <div class="dash-card">
+                <div class="dash-label">VTI Pressure</div>
+                <span id="val-pressure" class="dash-value">1000</span> <span class="dash-unit">mbar</span>
+            </div>
+        </div>
+
+        <!-- Procedures Menu -->
+        <div id="procedures-menu">
+            <button class="proc-btn" id="btn-cooldown">1. System Cool Down</button>
+            <button class="proc-btn" id="btn-probe">2. Change Sample Probe</button>
+            <button class="proc-btn" id="btn-magnet">3. Energize Magnet</button>
+        </div>
+
+        <!-- Bottom Controls -->
+        <div class="controls">
+            <button id="btn-schematic">Schematic</button>
+            <button id="btn-xray">X-Ray View</button>
+            <button id="btn-explode">Explode</button>
+            <button id="btn-safety">Safety Zones</button>
+            <button id="btn-reset">Reset</button>
+        </div>
+
+        <!-- Safety Legend -->
+        <div id="safety-legend">
+            <div class="legend-item"><div class="dot" style="background:rgba(255, 50, 50, 0.6)"></div>5 Gauss (Pacemaker)</div>
+            <div class="legend-item"><div class="dot" style="background:rgba(255, 180, 50, 0.6)"></div>10 Gauss (Instruments)</div>
+        </div>
+
+        <!-- Info Overlay -->
+        <div id="status-overlay">
+            <div id="status-title">Procedure Started</div>
+            <div id="status-text">...</div>
+        </div>
+    </div>
+
+    <div id="label-tag">Label</div>
+
+    <script>
+        // --- CONFIGURATION & DATA ---
+        const DATA = {
+            parts: {
+                "Magnet": { name: "7T Split-Pair Magnet", desc: "Niobium-Titanium coils. Split design for optical access." },
+                "VTI": { 
+                    name: "Variable Temp Insert (VTI)", 
+                    desc: "Range: 1.6K - 300K. Stability: ±0.1K. Cooling Power: Dynamic via He circulation." 
+                },
+                "PTR": { name: "Pulse Tube (RP-082)", desc: "Provides 1.0W cooling power at 4.2K. 20,000hr maintenance interval." },
+                "OVC": { name: "Outer Vacuum Chamber", desc: "Stainless steel vessel. Height: 1218mm. Weight ~150kg." },
+                "Probe": { name: "Sample Probe", desc: "Top-loading. 49mm sample space (approx). Flush with He gas before use." },
+                "Window": { name: "Optical Window", desc: "Spectrosil B or Quartz. Radial access." },
+                "Frame": { name: "Support Frame", desc: "Aluminium profile 'Cube-plateforme' for stability and vibration isolation." }
+            },
+            safety: {
+                // Scale: 1 unit = 1 meter
+                // 5 Gauss: ~2.8m Axial (Y), ~2.3m Radial (X/Z) from 2019 Plot
+                zone5G: { x: 2.3, y: 2.8, z: 2.3 }, 
+                // 10 Gauss: ~2.0m Axial, ~1.7m Radial
+                zone10G: { x: 1.7, y: 2.0, z: 1.7 }
+            }
+        };
+
+        // --- GLOBALS ---
+        let scene, camera, renderer, raycaster, mouse;
+        let parts = {}, materials = {};
+        let fieldLines, safetyZones;
+        let isXray = false, isExploded = false, isSafetyOn = false;
+        
+        // Simulation State
+        let simState = {
+            temp: 300.0,
+            field: 0.0,
+            pressure: 1000,
+            isCooling: false,
+            isRamping: false
+        };
+
+        // --- INIT ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf4f4f9);
+            scene.fog = new THREE.Fog(0xf4f4f9, 8, 40);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(4.5, 2.5, 5.0);
+            camera.lookAt(0, 0.5, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Lights
+            const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambient);
+            const mainLight = new THREE.DirectionalLight(0xffffff, 0.9);
+            mainLight.position.set(5, 10, 5);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 2048;
+            mainLight.shadow.mapSize.height = 2048;
+            scene.add(mainLight);
+            const rimLight = new THREE.DirectionalLight(0x00a8e8, 0.3);
+            rimLight.position.set(-5, 2, -5);
+            scene.add(rimLight);
+
+            initMaterials();
+            buildFrame(); // New Frame
+            buildModel();
+            buildEnvironment();
+            
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            window.addEventListener('resize', onResize);
+            window.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('click', onClick);
+            
+            setupUI();
+            
+            document.getElementById('loading').style.opacity = 0;
+            setTimeout(() => document.getElementById('loading').remove(), 500);
+
+            animate();
+        }
+
+        function initMaterials() {
+            materials.steel = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, metalness: 0.6, roughness: 0.25 });
+            materials.aluminum = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.4, roughness: 0.5 });
+            materials.steelTrans = new THREE.MeshStandardMaterial({ 
+                color: 0xe0e0e0, metalness: 0.5, roughness: 0.1, opacity: 0.15, transparent: true, side: THREE.DoubleSide, depthWrite: false 
+            });
+            materials.copper = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.8, roughness: 0.3 });
+            materials.magnet = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.2, roughness: 0.6 });
+            materials.glass = new THREE.MeshPhysicalMaterial({ 
+                color: 0xaaccff, metalness: 0, roughness: 0, transmission: 0.9, transparent: true 
+            });
+            materials.coldParts = new THREE.MeshStandardMaterial({ color: 0xcd7f32, metalness: 0.6, roughness: 0.4 });
+            
+            materials.fieldLine = new THREE.MeshBasicMaterial({ 
+                color: 0x00a8e8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending 
+            });
+
+            materials.zone5G = new THREE.MeshBasicMaterial({
+                color: 0xff0000, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, wireframe: false
+            });
+            materials.zone5GWire = new THREE.MeshBasicMaterial({
+                color: 0xff0000, transparent: true, opacity: 0.3, wireframe: true
+            });
+            materials.zone10G = new THREE.MeshBasicMaterial({
+                color: 0xffaa00, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, wireframe: false
+            });
+        }
+
+        function buildEnvironment() {
+            const gridHelper = new THREE.GridHelper(10, 10, 0xcccccc, 0xeeeeee);
+            gridHelper.position.y = -0.85; 
+            scene.add(gridHelper);
+        }
+
+        // --- NEW: Build the Support Frame based on user's STEP concept ---
+        function buildFrame() {
+            parts.frame = new THREE.Group();
+            
+            // Frame dimensions (approx based on system fit)
+            const w = 0.8; // Width
+            const d = 0.8; // Depth
+            const h = 1.4; // Height (System is 1.2m, frame usually supports top plate or surrounds it)
+            const thickness = 0.04; // 40mm profile
+
+            const beamGeoV = new THREE.BoxGeometry(thickness, h, thickness);
+            const beamGeoH_W = new THREE.BoxGeometry(w, thickness, thickness);
+            const beamGeoH_D = new THREE.BoxGeometry(thickness, thickness, d);
+
+            // Vertical Posts
+            const posts = [
+                {x: w/2, z: d/2}, {x: -w/2, z: d/2},
+                {x: w/2, z: -d/2}, {x: -w/2, z: -d/2}
+            ];
+
+            posts.forEach(pos => {
+                const mesh = new THREE.Mesh(beamGeoV, materials.aluminum);
+                mesh.position.set(pos.x, -0.15, pos.z); // Centered vertically roughly
+                mesh.userData = { id: "Frame" };
+                parts.frame.add(mesh);
+            });
+
+            // Horizontal Beams (Top and Bottom frames)
+            const levels = [0.55, -0.8]; // Top plate level and near floor
+            levels.forEach(y => {
+                // Front/Back
+                const b1 = new THREE.Mesh(beamGeoH_W, materials.aluminum);
+                b1.position.set(0, y, d/2);
+                b1.userData = { id: "Frame" };
+                parts.frame.add(b1);
+                
+                const b2 = new THREE.Mesh(beamGeoH_W, materials.aluminum);
+                b2.position.set(0, y, -d/2);
+                b2.userData = { id: "Frame" };
+                parts.frame.add(b2);
+
+                // Left/Right
+                const b3 = new THREE.Mesh(beamGeoH_D, materials.aluminum);
+                b3.position.set(w/2, y, 0);
+                b3.userData = { id: "Frame" };
+                parts.frame.add(b3);
+
+                const b4 = new THREE.Mesh(beamGeoH_D, materials.aluminum);
+                b4.position.set(-w/2, y, 0);
+                b4.userData = { id: "Frame" };
+                parts.frame.add(b4);
+            });
+
+            scene.add(parts.frame);
+        }
+
+        function buildModel() {
+            parts.system = new THREE.Group();
+            scene.add(parts.system);
+
+            // 1. OVC
+            const ovcGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.8, 32);
+            parts.ovc = new THREE.Mesh(ovcGeo, materials.steel);
+            parts.ovc.position.y = 0.15;
+            parts.ovc.castShadow = true;
+            parts.ovc.receiveShadow = true;
+            parts.ovc.userData = { id: "OVC" };
+            parts.system.add(parts.ovc);
+
+            // OVC Tail
+            const tailGeo = new THREE.BoxGeometry(0.35, 0.4, 0.35);
+            parts.tail = new THREE.Mesh(tailGeo, materials.steel);
+            parts.tail.position.y = -0.45;
+            parts.tail.castShadow = true;
+            parts.tail.userData = { id: "OVC" };
+            parts.system.add(parts.tail);
+
+            // 2. Optical Windows
+            const winGroup = new THREE.Group();
+            const winGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.1, 16);
+            winGeo.rotateZ(Math.PI/2);
+            for(let i=0; i<4; i++) {
+                const w = new THREE.Mesh(winGeo, materials.glass);
+                const a = i * Math.PI/2;
+                w.position.set(Math.sin(a)*0.18, -0.45, Math.cos(a)*0.18);
+                w.rotation.y = a;
+                w.userData = { id: "Window" };
+                winGroup.add(w);
+            }
+            parts.system.add(winGroup);
+
+            // 3. Top Plate
+            parts.topPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 32), materials.steel);
+            parts.topPlate.position.y = 0.565;
+            parts.topPlate.userData = { id: "OVC" };
+            parts.system.add(parts.topPlate);
+
+            // 4. Internals
+            parts.internals = new THREE.Group();
+            parts.topPlate.add(parts.internals);
+
+            // PTR
+            const ptr = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.4, 16), materials.steel);
+            ptr.position.set(0.12, 0.2, 0);
+            ptr.userData = { id: "PTR" };
+            parts.internals.add(ptr); 
+
+            // VTI
+            parts.vti = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 16), materials.copper);
+            parts.vti.position.set(0, -0.6, 0);
+            parts.vti.userData = { id: "VTI" };
+            parts.internals.add(parts.vti);
+
+            // Magnet
+            parts.magnet = new THREE.Group();
+            const coilGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.12, 32);
+            const coil1 = new THREE.Mesh(coilGeo, materials.magnet);
+            const coil2 = new THREE.Mesh(coilGeo, materials.magnet);
+            coil1.position.y = 0.08;
+            coil2.position.y = -0.08;
+            parts.magnet.add(coil1);
+            parts.magnet.add(coil2);
+            parts.magnet.position.set(0, -1.0, 0);
+            parts.magnet.userData = { id: "Magnet" };
+            parts.internals.add(parts.magnet);
+
+            // Field Lines
+            buildFieldLines();
+            parts.magnet.add(fieldLines);
+
+            // Safety Zones
+            buildSafetyZones();
+            parts.magnet.add(safetyZones);
+
+            // 5. Probe
+            parts.probe = new THREE.Group();
+            const stickGeo = new THREE.CylinderGeometry(0.01, 0.01, 1.3, 8);
+            const stick = new THREE.Mesh(stickGeo, materials.steel);
+            const sampleHolder = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.02), materials.copper);
+            sampleHolder.position.y = -0.65;
+            stick.position.y = 0;
+            parts.probe.add(stick);
+            parts.probe.add(sampleHolder);
+            parts.probe.position.set(0, 0.0, 0); 
+            parts.probe.userData = { id: "Probe" };
+            parts.system.add(parts.probe);
+        }
+
+        function buildFieldLines() {
+            fieldLines = new THREE.Group();
+            const points = [];
+            for(let i=0; i<=32; i++) {
+                const t = (i/32) * Math.PI * 2;
+                points.push(new THREE.Vector3(Math.cos(t)*0.3, Math.sin(t)*0.5, 0));
+            }
+            const curve = new THREE.CatmullRomCurve3(points);
+            curve.closed = true;
+            const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.002, 4, true);
+            
+            for(let i=0; i<8; i++) {
+                const line = new THREE.Mesh(tubeGeo, materials.fieldLine);
+                line.rotation.y = (i/8) * Math.PI;
+                fieldLines.add(line);
+            }
+            fieldLines.scale.set(0,0,0); 
+        }
+
+        function buildSafetyZones() {
+            safetyZones = new THREE.Group();
+            
+            const geo5G = new THREE.SphereGeometry(1, 32, 32);
+            const zone5G = new THREE.Mesh(geo5G, materials.zone5G);
+            zone5G.scale.set(DATA.safety.zone5G.x, DATA.safety.zone5G.y, DATA.safety.zone5G.z);
+            
+            const wire5G = new THREE.Mesh(geo5G, materials.zone5GWire);
+            wire5G.scale.copy(zone5G.scale);
+
+            const zone10G = new THREE.Mesh(geo5G, materials.zone10G);
+            zone10G.scale.set(DATA.safety.zone10G.x, DATA.safety.zone10G.y, DATA.safety.zone10G.z);
+
+            safetyZones.add(zone5G);
+            safetyZones.add(wire5G);
+            safetyZones.add(zone10G);
+            safetyZones.visible = false;
+        }
+
+        // --- ANIMATION SEQUENCES ---
+
+        function showStatus(title, text, duration=4000) {
+            const el = document.getElementById('status-overlay');
+            document.getElementById('status-title').innerText = title;
+            document.getElementById('status-text').innerText = text;
+            el.style.opacity = 1;
+            if(duration > 0) {
+                setTimeout(() => { el.style.opacity = 0; }, duration);
+            }
+        }
+
+        function startCoolDown() {
+            if(simState.isCooling || simState.temp < 5) return;
+            simState.isCooling = true;
+            
+            new TWEEN.Tween(camera.position).to({x: 2.5, y: 1.5, z: 3.0}, 1500).easing(TWEEN.Easing.Quadratic.Out).start();
+
+            let tl = 0;
+            setTimeout(() => {
+                showStatus("1. OVC Pumping", "Evacuating Outer Vacuum Chamber to < 1e-6 mbar using turbo pump.");
+                simState.pressure = 0;
+                updateDashboard();
+            }, tl);
+            
+            tl += 3000;
+            setTimeout(() => {
+                showStatus("2. Compressor Start", "Water-cooled compressor active. High pressure He gas supplied to Cold Head.");
+            }, tl);
+
+            tl += 3000;
+            setTimeout(() => {
+                showStatus("3. Cooldown", "VTI and Magnet cooling to 4K. Process typically takes ~40 hours.");
+                new TWEEN.Tween(simState)
+                    .to({ temp: 1.6 }, 6000)
+                    .easing(TWEEN.Easing.Quadratic.Out)
+                    .onUpdate(() => {
+                        updateDashboard();
+                        materials.coldParts.color.lerp(new THREE.Color(0x88ccff), 0.02);
+                    })
+                    .onComplete(() => {
+                        simState.isCooling = false;
+                        showStatus("Ready", "System at Base Temperature (1.6K).");
+                    })
+                    .start();
+            }, tl);
+        }
+
+        function startProbeChange() {
+            if(simState.field > 0.1) {
+                showStatus("WARNING", "Magnetic Field Active! Ramp down before moving steel objects.");
+                return;
+            }
+            if(isExploded) toggleExplode(); 
+            
+            new TWEEN.Tween(camera.position).to({x: 1.5, y: 1.5, z: 1.5}, 1000).start();
+
+            let tl = 0;
+            showStatus("1. He Flush", "Connect Helium gas to sample space to prevent air freezing.");
+            
+            tl += 3000;
+            setTimeout(() => {
+                showStatus("2. Extraction", "Lifting probe. Avoid touching cold baffles.");
+                new TWEEN.Tween(parts.probe.position).to({ y: 1.5 }, 2000).easing(TWEEN.Easing.Cubic.InOut).start();
+            }, tl);
+
+            tl += 4000;
+            setTimeout(() => {
+                showStatus("3. Sample Load", "Swapping sample at room temperature.");
+            }, tl);
+
+            tl += 2000;
+            setTimeout(() => {
+                showStatus("4. Insertion", "Lowering probe. Continuous He flow required.");
+                new TWEEN.Tween(parts.probe.position).to({ y: 0.0 }, 2000).easing(TWEEN.Easing.Cubic.InOut).start();
+            }, tl);
+        }
+
+        function startMagnetRamp() {
+            if(simState.temp > 5) {
+                showStatus("Interlock", "Magnet too hot (>4K). Cool down first.");
+                return;
+            }
+
+            if(!isSafetyOn) toggleSafety();
+            new TWEEN.Tween(camera.position).to({x: 5.0, y: 3.0, z: 6.0}, 2000).start();
+            
+            let tl = 0;
+            showStatus("1. Switch Heater", "Heating superconducting switch.");
+
+            tl += 2000;
+            setTimeout(() => {
+                showStatus("2. Ramping", "Current rising. Stray field expanding.");
+                new TWEEN.Tween(simState)
+                    .to({ field: 7.0 }, 5000)
+                    .onUpdate(() => {
+                        updateDashboard();
+                        const scale = simState.field / 7.0;
+                        fieldLines.scale.set(scale, scale, scale);
+                        materials.fieldLine.opacity = scale * 0.6;
+                        if(safetyZones.visible) safetyZones.scale.setScalar(0.8 + (scale * 0.2));
+                    })
+                    .onComplete(() => {
+                        showStatus("Stable", "Magnet Persistent at 7 Tesla. Note 5G Line.");
+                        safetyZones.scale.setScalar(1.0);
+                    })
+                    .start();
+            }, tl);
+        }
+
+        // --- UI & EVENTS ---
+
+        function setupUI() {
+            document.getElementById('btn-xray').addEventListener('click', toggleXray);
+            document.getElementById('btn-explode').addEventListener('click', toggleExplode);
+            document.getElementById('btn-safety').addEventListener('click', toggleSafety);
+            document.getElementById('btn-reset').addEventListener('click', resetSim);
+            document.getElementById('btn-schematic').addEventListener('click', toggleSchematic);
+
+            document.getElementById('btn-cooldown').addEventListener('click', startCoolDown);
+            document.getElementById('btn-probe').addEventListener('click', startProbeChange);
+            document.getElementById('btn-magnet').addEventListener('click', startMagnetRamp);
+        }
+
+        function toggleSchematic() {
+            document.getElementById('schematic-overlay').classList.toggle('active');
+        }
+
+        function toggleXray() {
+            isXray = !isXray;
+            document.getElementById('btn-xray').classList.toggle('active');
+            const mat = isXray ? materials.steelTrans : materials.steel;
+            parts.ovc.material = mat;
+            parts.tail.material = mat;
+            parts.topPlate.material = mat;
+        }
+
+        function toggleExplode() {
+            isExploded = !isExploded;
+            document.getElementById('btn-explode').classList.toggle('active');
+            
+            const yTop = isExploded ? 1.2 : 0.565;
+            const yOvc = isExploded ? 0.4 : 0.15;
+            
+            new TWEEN.Tween(parts.topPlate.position).to({ y: yTop }, 1000).start();
+            new TWEEN.Tween(parts.ovc.position).to({ y: yOvc }, 1000).start();
+            const yProbe = isExploded ? 0.8 : 0.0;
+            new TWEEN.Tween(parts.probe.position).to({ y: yProbe }, 1000).start();
+        }
+
+        function toggleSafety() {
+            isSafetyOn = !isSafetyOn;
+            const btn = document.getElementById('btn-safety');
+            btn.classList.toggle('active');
+            safetyZones.visible = isSafetyOn;
+            document.getElementById('safety-legend').style.opacity = isSafetyOn ? 1 : 0;
+            
+            if(isSafetyOn && simState.field < 0.1) {
+                showStatus("Info", "Safety zones represent 7T field. Energize magnet to see field lines.");
+            }
+        }
+
+        function resetSim() {
+            simState.field = 0;
+            simState.temp = 300;
+            materials.coldParts.color.setHex(0xcd7f32);
+            fieldLines.scale.set(0,0,0);
+            updateDashboard();
+            if(isExploded) toggleExplode();
+            if(isXray) toggleXray();
+            if(isSafetyOn) toggleSafety();
+            new TWEEN.Tween(camera.position).to({x: 4.5, y: 2.5, z: 5.0}, 1500).easing(TWEEN.Easing.Quadratic.Out).start();
+        }
+
+        function updateDashboard() {
+            document.getElementById('val-temp').innerText = simState.temp.toFixed(1);
+            document.getElementById('val-field').innerText = simState.field.toFixed(2);
+            document.getElementById('val-pressure').innerText = simState.pressure;
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function onMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            // Check intersections with system parts and frame
+            const objectsToCheck = [...parts.system.children, ...parts.frame.children];
+            const intersects = raycaster.intersectObjects(objectsToCheck, true);
+            
+            const label = document.getElementById('label-tag');
+            // Find first object with userData
+            let validHit = null;
+            for (let i = 0; i < intersects.length; i++) {
+                let obj = intersects[i].object;
+                // Traverse up to find identifiable parent
+                while(obj && !obj.userData.id && obj.parent) obj = obj.parent;
+                if(obj && obj.userData.id) {
+                    validHit = obj;
+                    break;
+                }
+            }
+            
+            if(validHit) {
+                const id = validHit.userData.id;
+                document.body.style.cursor = 'pointer';
+                label.innerText = DATA.parts[id].name;
+                label.style.opacity = 1;
+                label.style.left = event.clientX + 'px';
+                label.style.top = event.clientY + 'px';
+            } else {
+                label.style.opacity = 0;
+                document.body.style.cursor = 'default';
+            }
+        }
+
+        function onClick(event) {
+            raycaster.setFromCamera(mouse, camera);
+            const objectsToCheck = [...parts.system.children, ...parts.frame.children];
+            const intersects = raycaster.intersectObjects(objectsToCheck, true);
+            
+            let validHit = null;
+            for (let i = 0; i < intersects.length; i++) {
+                let obj = intersects[i].object;
+                while(obj && !obj.userData.id && obj.parent) obj = obj.parent;
+                if(obj && obj.userData.id) {
+                    validHit = obj;
+                    break;
+                }
+            }
+            
+            if(validHit) {
+                const id = validHit.userData.id;
+                // Show specific VTI specs if VTI is clicked
+                if(id === "VTI") {
+                    showStatus(DATA.parts[id].name, 
+                        `Range: 1.6K-300K\nStability: ±0.1K\nProbe Change: <90 mins`, 6000);
+                } else {
+                    showStatus(DATA.parts[id].name, DATA.parts[id].desc, 5000);
+                }
+            }
+        }
+
+        // Simple Orbit Logic
+        let isDragging = false, prevPos = {x:0, y:0};
+        document.addEventListener('mousedown', e => { 
+            if(e.target.tagName==='CANVAS') { isDragging=true; prevPos={x:e.clientX, y:e.clientY}; } 
+        });
+        document.addEventListener('mouseup', () => isDragging=false);
+        document.addEventListener('mousemove', e => {
+            if(isDragging) {
+                const dx = e.clientX - prevPos.x;
+                const dy = e.clientY - prevPos.y;
+                parts.system.rotation.y += dx * 0.005;
+                // Rotate frame along with system
+                parts.frame.rotation.y += dx * 0.005;
+                prevPos = {x:e.clientX, y:e.clientY};
+            }
+        });
+        document.addEventListener('wheel', e => {
+            camera.position.z += e.deltaY * 0.005;
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            TWEEN.update();
+            
+            if(simState.field > 0.1) {
+                fieldLines.rotation.y -= 0.005;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start
+        init();
+
+    </script>
+</body>
+</html>
